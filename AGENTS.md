@@ -7,10 +7,11 @@ Go 1.26+ proxy server providing OpenAI/Gemini/Claude/Codex compatible APIs with 
 - Claude Code and Codex may commit and push authorized work directly, without
   a feature branch, PR or separate permission request to push. This follows the
   moverware-owned repository policy; lekondo repositories keep branches and PRs.
-- The fork's established deployment branch is `mover/extra-models-file`.
-  Commit directly to that branch and preserve its local patches. Do not merge
-  unrelated upstream branches into it or move it into `main` as routine cleanup.
-  On moverware repos using `main`, direct commits to `main` are permitted.
+- `main` is the fork's deployment branch: movercore builds it. Commit directly
+  to `main` and preserve its local patches; take upstream changes by merging
+  `upstream/main` deliberately, never by resetting to it. Lekondo's pool runs a
+  copy at `lekondo-inc/lekondo-cliproxyapi`; changes move between the two by
+  merge.
 - Never amend commits or force-push `main`, `master` or release branches.
 - Push to the moverware fork, not the upstream repository listed below.
 
