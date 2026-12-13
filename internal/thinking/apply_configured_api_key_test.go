@@ -1,6 +1,7 @@
 package thinking_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
@@ -437,5 +438,50 @@ func TestApplyThinkingWithModelInfoUsesOriginalResponsesEffort(t *testing.T) {
 	}
 	if got := gjson.GetBytes(out, "output_config.effort").String(); got != "max" {
 		t.Fatalf("output effort = %q, want max; body=%s", got, out)
+	}
+}
+
+func TestCodexPersistentWireEffort(t *testing.T) {
+	const baseline = `{"reasoning":{"effort":"disabled","context":"all_turns"}}`
+	const update = `{"reasoning":{"effort":"high","context":"all_turns"},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}},{"role":"user","content":"hi"}]}`
+	const catalog = `{"id":"gpt-6.3-astra","type":"openai","thinking":{"levels":["low","medium","high","xhigh","max"],"modes":["ultra","persistent"]}}`
+	const overlay = `{"id":"gpt-6.3-astra","type":"codex","thinking":{"levels":["low","medium","high","xhigh","max","ultra","persistent"]}}`
+	const unsupported = `{"id":"gpt-6.2-astra","type":"openai","thinking":{"levels":["low","high"],"modes":["ultra"]}}`
+	for _, tc := range []struct {
+		name, metadata, source, body, want string
+	}{
+		{"baseline", catalog, "codex", baseline, "disabled"},
+		{"switch to persistent", catalog, "openai-response", update, "disabled"},
+		{"local overlay", overlay, "openai-response", baseline, "disabled"},
+		{"unsupported model", unsupported, "codex", baseline, ""},
+		{"chat input", catalog, "openai", baseline, ""},
+		{"literal mode", catalog, "codex", `{"reasoning":{"effort":"persistent"}}`, ""},
+		{"ordinary effort", catalog, "codex", `{"reasoning":{"effort":"high"}}`, "high"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var info registry.ModelInfo
+			if err := json.Unmarshal([]byte(tc.metadata), &info); err != nil {
+				t.Fatal(err)
+			}
+			out, err := thinking.ApplyThinkingWithModelInfo([]byte(tc.body), []byte(tc.body), info.ID, tc.source, "codex", "codex", &info)
+			if tc.want == "" {
+				if err == nil {
+					t.Fatalf("expected rejection, got %s", out)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := gjson.GetBytes(out, "reasoning.effort").String(); got != tc.want {
+				t.Fatalf("effort = %q, want %q", got, tc.want)
+			}
+			if tc.want == "disabled" && gjson.GetBytes(out, "reasoning.context").String() != "all_turns" {
+				t.Fatalf("lost reasoning context: %s", out)
+			}
+			if tc.body == update && gjson.GetBytes(out, "input.0.role").String() != "user" {
+				t.Fatalf("expected the update to collapse and the message to remain: %s", out)
+			}
+		})
 	}
 }
